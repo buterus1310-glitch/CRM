@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Моя CRM</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>
+:root{--bg:#eef2f1;--card:#fff;--ink:#1f2d2b;--mut:#6b7c79;--ac:#2f7d74;--ac2:#e3f0ee;--line:#dce5e3;--bad:#b4493f;--ok:#2f7d4a}
+@media(prefers-color-scheme:dark){:root{--bg:#14201e;--card:#1c2b29;--ink:#e6efed;--mut:#8da39f;--ac:#4fb3a6;--ac2:#23403c;--line:#2c3f3c;--bad:#e07a6f;--ok:#6fcf8f}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 Manrope,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+button,input,select,textarea{font:inherit;color:inherit}
+header{display:flex;gap:12px;align-items:center;padding:14px 24px;background:var(--card);border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:18px;margin:0 16px 0 0}
+.tab{border:0;background:none;padding:8px 14px;border-radius:8px;cursor:pointer;color:var(--mut);font-weight:500}
+.tab.on{background:var(--ac2);color:var(--ac);font-weight:700}
+.sp{flex:1}
+main{max-width:1180px;margin:0 auto;padding:22px}
+.btn{background:var(--ac);color:#fff;border:0;border-radius:8px;padding:9px 16px;cursor:pointer;font-weight:700}
+.btn.g{background:var(--ac2);color:var(--ac)}.btn.d{background:none;color:var(--bad)}
+input,select,textarea{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.bar{display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap}.bar input{max-width:280px}.bar select{max-width:220px}
+.stats{display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+.st{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 16px}.st b{display:block;font-size:19px}.st span{color:var(--mut);font-size:13px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+th,td{padding:11px 14px;text-align:left;border-bottom:1px solid var(--line)}th{color:var(--mut);font-weight:500;font-size:13px}
+tr.r{cursor:pointer}tr.r:hover td{background:var(--ac2)}
+.num{text-align:right;white-space:nowrap}.pos{color:var(--ok)}.neg{color:var(--bad)}
+.badge{padding:3px 10px;border-radius:20px;font-size:13px;background:var(--ac2);color:var(--ac);white-space:nowrap}
+.badge.rejected{background:#f6e1de;color:var(--bad)}.badge.done{background:#dcefe2;color:var(--ok)}
+.wrap{overflow-x:auto}
+dialog{border:0;border-radius:14px;padding:0;width:min(680px,94vw);background:var(--card);color:var(--ink)}
+dialog::backdrop{background:#0008}
+.mb{padding:22px;max-height:88vh;overflow:auto}.mb h2{margin:0 0 14px;font-size:19px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:600px){.g2{grid-template-columns:1fr}}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+.calc{background:var(--ac2);border-radius:10px;padding:12px 16px;margin-top:14px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.calc b{display:block;font-size:18px}
+.row{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:8px;margin-bottom:8px}
+.cm{border-left:3px solid var(--ac);padding:4px 10px;margin:8px 0;background:var(--bg);border-radius:0 8px 8px 0}.cm small{color:var(--mut)}
+.acts{display:flex;gap:8px;margin-top:18px;justify-content:flex-end}
+#login{max-width:340px;margin:12vh auto;background:var(--card);padding:28px;border-radius:14px;border:1px solid var(--line)}
+#login .btn{width:100%;margin-top:16px}.err{color:var(--bad);margin-top:10px}
+.empty{padding:30px;text-align:center;color:var(--mut)}
+</style></head><body>
+<div id="login" hidden><h1 style="margin-top:0">Моя CRM</h1>
+<label>Email</label><input id="em" type="email"><label>Пароль</label><input id="pw" type="password">
+<button class="btn" id="go">Войти</button><div class="err" id="er"></div></div>
+
+<div id="app" hidden>
+<header><h1>Моя CRM</h1>
+<button class="tab on" data-t="orders">Заказы</button><button class="tab" data-t="cps">Контрагенты</button>
+<span class="sp"></span><button class="btn g" id="out">Выйти</button></header>
+<main id="main"></main></div>
+<dialog id="dlg"><div class="mb" id="mb"></div></dialog>
+
+<script>
+// ===== НАСТРОЙКИ: вставьте данные из Supabase (Project Settings → API) =====
+const SUPABASE_URL = "https://uxpkmlddpgnainrxbtuw.supabase.co";
+const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV4cGttbGRkcGduYWlucnhidHV3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4NzM5NTUsImV4cCI6MjExMTQ0OTk1NX0.SJ5uZgwVeqLrWzM1w389BLA8H7QM60U_Tnh8dsyW6FE";
+// ===========================================================================
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const STATUS = {new:"Новая заявка",calc:"На расчёте",kp:"КП отправлено",prod:"Заказ в производстве",done:"Успешно реализован",rejected:"Отказ"};
+const TAX = {none:"Без НДС / наличные",t6:"6%",t22:"22% + 6% (ИП)"};
+const DIR = ["Детали на заказ","Металлоконструкции","Мебель"];
+let cps=[], orders=[], tab="orders", fSt="", q="";
+const $=s=>document.querySelector(s), esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const rub=n=>(Math.round(n)||0).toLocaleString("ru-RU")+" ₽";
+// Налог: none=0; t6 = КП*6%; t22 = КП − (КП*0.78)*0.94 (сначала −22%, потом −6% от остатка)
+function calc(kp,cost,tax){kp=+kp||0;cost=+cost||0;
+ const net=tax==="t6"?kp*0.94:tax==="t22"?kp*0.78*0.94:kp;
+ return{taxSum:kp-net,profit:net-cost}}
+const cpName=id=>(cps.find(c=>c.id===id)||{}).name||"—";
+
+async function load(){
+ const a=await sb.from("counterparties").select("*").order("name");
+ const b=await sb.from("orders").select("*").order("created_at",{ascending:false});
+ cps=a.data||[];orders=b.data||[];render()}
+
+function render(){document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.dataset.t===tab));
+ tab==="orders"?renderOrders():renderCps()}
+
+function renderOrders(){
+ const list=orders.filter(o=>(!fSt||o.status===fSt)&&(o.title+cpName(o.counterparty_id)).toLowerCase().includes(q));
+ const act=orders.filter(o=>!["rejected"].includes(o.status));
+ const profit=orders.filter(o=>o.status==="done").reduce((s,o)=>s+calc(o.kp,o.cost,o.tax).profit,0);
+ const inwork=orders.filter(o=>["new","calc","kp","prod"].includes(o.status)).reduce((s,o)=>s+ +o.kp,0);
+ $("#main").innerHTML=`<div class="stats"><div class="st"><b>${rub(inwork)}</b><span>КП в работе</span></div>
+ <div class="st"><b>${rub(profit)}</b><span>Прибыль по реализованным</span></div>
+ <div class="st"><b>${orders.length}</b><span>Всего заявок</span></div></div>
+ <div class="bar"><input id="q" placeholder="Поиск по заказу или контрагенту" value="${esc(q)}">
+ <select id="fs"><option value="">Все статусы</option>${Object.entries(STATUS).map(([k,v])=>`<option value="${k}" ${fSt===k?"selected":""}>${v}</option>`)}</select>
+ <span class="sp"></span><button class="btn" id="add">+ Новая заявка</button></div>
+ <div class="wrap">${list.length?`<table><tr><th>Заказ</th><th>Контрагент</th><th>Статус</th><th>Срок</th><th class="num">КП</th><th class="num">Прибыль</th></tr>
+ ${list.map(o=>{const p=calc(o.kp,o.cost,o.tax).profit;return`<tr class="r" data-id="${o.id}"><td><b>${esc(o.title)}</b><br><small style="color:var(--mut)">${esc(o.direction)}</small></td><td>${esc(cpName(o.counterparty_id))}</td>
+ <td><span class="badge ${o.status}">${STATUS[o.status]}</span></td><td>${esc(o.deadline||"—")}</td><td class="num">${rub(o.kp)}</td><td class="num ${p<0?"neg":"pos"}">${rub(p)}</td></tr>`}).join("")}</table>`:`<div class="empty">Заявок пока нет. Нажмите «Новая заявка».</div>`}</div>`;
+ $("#q").oninput=e=>{q=e.target.value.toLowerCase();renderOrders();$("#q").focus()};
+ $("#fs").onchange=e=>{fSt=e.target.value;renderOrders()};
+ $("#add").onclick=()=>orderForm();
+ document.querySelectorAll("tr.r").forEach(r=>r.onclick=()=>orderForm(orders.find(o=>o.id==r.dataset.id)))}
+
+function renderCps(){
+ const list=cps.filter(c=>(c.name+(c.inn||"")).toLowerCase().includes(q));
+ $("#main").innerHTML=`<div class="bar"><input id="q" placeholder="Поиск по названию или ИНН" value="${esc(q)}"><span class="sp"></span><button class="btn" id="add">+ Контрагент</button></div>
+ <div class="wrap">${list.length?`<table><tr><th>Название</th><th>ИНН</th><th>Телефон</th><th class="num">Заявок</th><th class="num">Успешных</th><th class="num">Отказов</th><th class="num">Сумма заявок</th></tr>
+ ${list.map(c=>{const s=stat(c.id);return`<tr class="r" data-id="${c.id}"><td><b>${esc(c.name)}</b></td><td>${esc(c.inn||"—")}</td><td>${esc(c.phone||"—")}</td><td class="num">${s.n}</td><td class="num pos">${s.ok}</td><td class="num neg">${s.rej}</td><td class="num">${rub(s.sum)}</td></tr>`}).join("")}</table>`:`<div class="empty">Контрагентов пока нет.</div>`}</div>`;
+ $("#q").oninput=e=>{q=e.target.value.toLowerCase();renderCps();$("#q").focus()};
+ $("#add").onclick=()=>cpForm();
+ document.querySelectorAll("tr.r").forEach(r=>r.onclick=()=>cpForm(cps.find(c=>c.id==r.dataset.id)))}
+
+function stat(id){const l=orders.filter(o=>o.counterparty_id===id);
+ return{n:l.length,ok:l.filter(o=>o.status==="done").length,rej:l.filter(o=>o.status==="rejected").length,sum:l.reduce((s,o)=>s+ +o.kp,0),l}}
+
+function comments(arr){return (arr||[]).map(c=>`<div class="cm">${esc(c.t)}<br><small>${new Date(c.d).toLocaleString("ru-RU")}</small></div>`).join("")}
+function addComment(arr,id){const t=id.value.trim();if(t)arr.push({t,d:new Date().toISOString()});id.value=""}
+
+function orderForm(o){
+ const n=!o;o=o||{status:"new",tax:"none",direction:DIR[0],comments:[],kp:0,cost:0};
+ $("#mb").innerHTML=`<h2>${n?"Новая заявка":"Заказ: "+esc(o.title)}</h2>
+ <label>Контрагент</label><select id="f_cp"><option value="">— выберите —</option>${cps.map(c=>`<option value="${c.id}" ${o.counterparty_id===c.id?"selected":""}>${esc(c.name)}</option>`)}</select>
+ <label>Название заказа</label><input id="f_t" value="${esc(o.title||"")}">
+ <div class="g2"><div><label>Направление</label><select id="f_d">${DIR.map(d=>`<option ${o.direction===d?"selected":""}>${d}</option>`)}</select></div>
+ <div><label>Статус</label><select id="f_s">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}" ${o.status===k?"selected":""}>${v}</option>`)}</select></div>
+ <div><label>Сумма КП, ₽</label><input id="f_kp" type="number" min="0" value="${o.kp}"></div>
+ <div><label>Себестоимость, ₽</label><input id="f_c" type="number" min="0" value="${o.cost}"></div>
+ <div><label>Срок изготовления</label><input id="f_dl" value="${esc(o.deadline||"")}" placeholder="например, 14 дней или 20.12.2026"></div>
+ <div><label>Налог</label><select id="f_x">${Object.entries(TAX).map(([k,v])=>`<option value="${k}" ${o.tax===k?"selected":""}>${v}</option>`)}</select></div></div>
+ <div class="calc"><div>Налог<b id="r_t"></b></div><div>Прибыль<b id="r_p"></b></div></div>
+ <label>Комментарии</label><div id="cms">${comments(o.comments)}</div>
+ <textarea id="f_nc" rows="2" placeholder="Новый комментарий"></textarea>
+ <div class="acts">${n?"":`<button class="btn d" id="del">Удалить</button>`}<span class="sp"></span><button class="btn g" id="x">Закрыть</button><button class="btn" id="sv">Сохранить</button></div>`;
+ const upd=()=>{const r=calc($("#f_kp").value,$("#f_c").value,$("#f_x").value);$("#r_t").textContent=rub(r.taxSum);$("#r_p").textContent=rub(r.profit);$("#r_p").className=r.profit<0?"neg":"pos"};
+ ["f_kp","f_c","f_x"].forEach(i=>$("#"+i).oninput=upd);upd();
+ $("#x").onclick=()=>$("#dlg").close();
+ $("#sv").onclick=async()=>{if(!$("#f_cp").value||!$("#f_t").value.trim())return alert("Выберите контрагента и укажите название");
+  const cm=[...(o.comments||[])];addComment(cm,$("#f_nc"));
+  const row={counterparty_id:$("#f_cp").value,title:$("#f_t").value.trim(),direction:$("#f_d").value,status:$("#f_s").value,kp:+$("#f_kp").value||0,cost:+$("#f_c").value||0,deadline:$("#f_dl").value,tax:$("#f_x").value,comments:cm};
+  const r=n?await sb.from("orders").insert(row):await sb.from("orders").update(row).eq("id",o.id);
+  if(r.error)return alert(r.error.message);$("#dlg").close();load()};
+ if(!n)$("#del").onclick=async()=>{if(confirm("Удалить заказ?")){await sb.from("orders").delete().eq("id",o.id);$("#dlg").close();load()}};
+ $("#dlg").showModal()}
+
+function cpForm(c){
+ const n=!c;c=c||{contacts:[{}],comments:[]};const s=n?{l:[],n:0,ok:0,rej:0,sum:0}:stat(c.id);
+ const row=(k={})=>`<div class="row"><input placeholder="Ответственный (ФИО)" value="${esc(k.name||"")}"><input placeholder="Телефон" value="${esc(k.phone||"")}"><input placeholder="Email" value="${esc(k.email||"")}"><button class="btn d" type="button">✕</button></div>`;
+ $("#mb").innerHTML=`<h2>${n?"Новый контрагент":esc(c.name)}</h2>
+ ${n?"":`<div class="stats"><div class="st"><b>${s.n}</b><span>заявок</span></div><div class="st"><b class="pos">${s.ok}</b><span>успешных</span></div><div class="st"><b class="neg">${s.rej}</b><span>отказов</span></div><div class="st"><b>${rub(s.sum)}</b><span>общая сумма</span></div></div>`}
+ <div class="g2"><div><label>Название</label><input id="c_n" value="${esc(c.name||"")}"></div><div><label>ИНН</label><input id="c_i" value="${esc(c.inn||"")}"></div></div>
+ <label>Телефон компании</label><input id="c_p" value="${esc(c.phone||"")}">
+ <label>Ответственные лица</label><div id="ks">${(c.contacts?.length?c.contacts:[{}]).map(row).join("")}</div>
+ <button class="btn g" id="ak" type="button">+ Ещё ответственный</button>
+ ${n?"":`<label>Заявки контрагента</label>${s.l.length?s.l.map(o=>`<div class="cm"><b>${esc(o.title)}</b> — ${STATUS[o.status]}, ${rub(o.kp)}</div>`).join(""):`<div class="empty" style="padding:8px">Заявок нет</div>`}`}
+ <label>Комментарии</label><div>${comments(c.comments)}</div><textarea id="c_nc" rows="2" placeholder="Новый комментарий"></textarea>
+ <div class="acts">${n?"":`<button class="btn d" id="del">Удалить</button>`}<span class="sp"></span><button class="btn g" id="x">Закрыть</button><button class="btn" id="sv">Сохранить</button></div>`;
+ const bind=()=>document.querySelectorAll("#ks .btn.d").forEach(b=>b.onclick=()=>b.parentElement.remove());bind();
+ $("#ak").onclick=()=>{$("#ks").insertAdjacentHTML("beforeend",row());bind()};
+ $("#x").onclick=()=>$("#dlg").close();
+ $("#sv").onclick=async()=>{if(!$("#c_n").value.trim())return alert("Укажите название");
+  const contacts=[...document.querySelectorAll("#ks .row")].map(r=>{const i=r.querySelectorAll("input");return{name:i[0].value,phone:i[1].value,email:i[2].value}}).filter(k=>k.name||k.phone||k.email);
+  const cm=[...(c.comments||[])];addComment(cm,$("#c_nc"));
+  const data={name:$("#c_n").value.trim(),inn:$("#c_i").value.trim(),phone:$("#c_p").value.trim(),contacts,comments:cm};
+  const r=n?await sb.from("counterparties").insert(data):await sb.from("counterparties").update(data).eq("id",c.id);
+  if(r.error)return alert(r.error.message);$("#dlg").close();load()};
+ if(!n)$("#del").onclick=async()=>{if(confirm("Удалить контрагента и все его заявки?")){await sb.from("counterparties").delete().eq("id",c.id);$("#dlg").close();load()}};
+ $("#dlg").showModal()}
+
+document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{tab=t.dataset.t;q="";render()});
+$("#out").onclick=()=>sb.auth.signOut();
+$("#go").onclick=async()=>{const r=await sb.auth.signInWithPassword({email:$("#em").value,password:$("#pw").value});$("#er").textContent=r.error?(/Invalid login/i.test(r.error.message)?"Неверный email или пароль":"Ошибка: "+r.error.message+" (проверьте SUPABASE_URL и SUPABASE_KEY в файле)"):""};
+$("#pw").onkeydown=e=>{if(e.key==="Enter")$("#go").click()};
+function gate(s){$("#login").hidden=!!s;$("#app").hidden=!s;if(s)load()}
+sb.auth.getSession().then(({data})=>gate(data.session));
+sb.auth.onAuthStateChange((_e,s)=>gate(s));
+</script></body></html>
